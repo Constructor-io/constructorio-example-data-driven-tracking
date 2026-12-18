@@ -6,6 +6,7 @@ import { useCart } from '../../context/CartContext';
 import { useWishlist } from '../../context/WishlistContext';
 import { loadStatuses } from '../../utils/constants';
 import Loader from '../Loader';
+import ProductInsightsAgent from '../ProductInsightsAgent';
 import Recommendations from '../Recommendations';
 
 const COLOR_FACET_NAMES = ['Color', 'color', 'Base Color'];
@@ -329,6 +330,15 @@ function ProductPage() {
                 </li>
               )}
             </ul>
+          </div>
+
+          <div className="mt-8">
+            <ProductInsightsAgent
+              key={product.data?.id}
+              itemId={product.data?.id}
+              itemName={product.value}
+              variationId={product.data?.variation_id}
+            />
           </div>
         </div>
       </div>
