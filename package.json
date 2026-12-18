@@ -11,8 +11,11 @@
   },
   "dependencies": {
     "@babel/core": "^7.16.0",
-    "@constructor-io/constructorio-client-javascript": "^2.29.8",
+    "@constructor-io/constructorio-client-javascript": "2.96.0",
+    "@constructor-io/constructorio-ui-asa": "2.0.0",
     "@constructor-io/constructorio-ui-autocomplete": "^1.7.1",
+    "@constructor-io/constructorio-ui-components": "1.8.0",
+    "@constructor-io/constructorio-ui-pia": "3.0.0",
     "@pmmmwh/react-refresh-webpack-plugin": "^0.5.3",
     "@svgr/webpack": "^8.1.0",
     "@testing-library/jest-dom": "^4.2.4",

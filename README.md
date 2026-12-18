@@ -37,6 +37,8 @@ Each Constructor surface is implemented as its own component so you can read the
 | Recommendations | `data-cnstrc-recommendations` | `data-cnstrc-recommendations-pod-id`, `data-cnstrc-result-id`, `data-cnstrc-strategy-id` | `src/components/Recommendations/` |
 | Product card (item) | — | `data-cnstrc-item-id`, `data-cnstrc-item-name`, `data-cnstrc-item-variation-id`, `data-cnstrc-item-price` | `src/components/ProductCard.jsx` |
 | Product detail page | `data-cnstrc-product-detail` | `data-cnstrc-item-id`, `data-cnstrc-item-name`, `data-cnstrc-item-variation-id`, `data-cnstrc-item-price` | `src/components/ProductPage/index.jsx` |
+| Product Insights Agent (PDP Q&A) | `data-cnstrc-ai-agent` | `data-cnstrc-ai-agent-mode`, `-position`, `-page-type`, `-instance-id`, `data-cnstrc-ai-agent-query`, `data-cnstrc-ai-agent-input`, `data-cnstrc-ai-agent-answer`, `data-cnstrc-ai-agent-result-id`, `data-cnstrc-ai-agent-item-group`, `data-cnstrc-ai-agent-feedback` | `src/components/ProductInsightsAgent/index.jsx` |
+| AI Shopping Agent (chat) | `data-cnstrc-ai-agent` + launcher `data-cnstrc-ai-agent-button` | same placement attributes, `data-cnstrc-ai-agent-answer`, `data-cnstrc-ai-agent-item-group`, `data-cnstrc-ai-agent-item-group-title`, `data-cnstrc-ai-agent-query` (welcome and refinement chips) | `src/components/ShoppingAssistant/index.jsx` |
 | Add to cart / wishlist | — | `data-cnstrc-btn="add_to_cart"`, `data-cnstrc-btn="add_to_wishlist"` | `ProductCard.jsx`, `ProductPage/index.jsx` |
 
 ## Attribute patterns by example
@@ -106,6 +108,82 @@ Items inside a recommendation pod mark themselves as recommendation items:
 >
 ```
 
+### AI agents: Product Insights Agent on the product page
+
+The product page embeds the [Product Insights Agent](https://github.com/Constructor-io/constructorio-ui-pia) (`@constructor-io/constructorio-ui-pia`), annotated with the unified AI agent attributes (`data-cnstrc-ai-agent-*`). One set of attributes covers every agent type; `mode`, position and page type tell Constructor which experience the shopper saw.
+
+PIA fetches the suggested questions and answers. Its `children` render prop hands over the state, and the example renders its own markup so each element carries its attribute. The result id is not in the render props, so it is read from the `onAnswer` callback.
+
+```jsx
+// src/components/ProductInsightsAgent/index.jsx — nested inside [data-cnstrc-product-detail]
+<div
+  data-cnstrc-ai-agent
+  data-cnstrc-ai-agent-mode="qna"
+  data-cnstrc-ai-agent-position="pdp_below_description"
+  data-cnstrc-ai-agent-page-type="pdp"
+  data-cnstrc-ai-agent-instance-id={1}
+>
+  <button data-cnstrc-ai-agent-query>Is this shirt wrinkle resistant?</button>
+  <input data-cnstrc-ai-agent-input />
+  <button data-cnstrc-ai-agent-submit-btn>Ask</button>
+
+  <div
+    data-cnstrc-ai-agent-answer
+    data-cnstrc-ai-agent-result-id={qnaResultId}
+    data-cnstrc-ai-agent-answer-query={currentQuestion}
+  >
+    <p data-cnstrc-ai-agent-answer-text>{currentAnswer}</p>
+    <div data-cnstrc-ai-agent-item-group>
+      <div data-cnstrc-item-id={item.id} data-cnstrc-item-name={item.name} data-cnstrc-item-price={price}>
+        <button data-cnstrc-btn="add_to_cart">Add to Cart</button>
+      </div>
+    </div>
+    {/* Chips inside the answer are its follow-up queries */}
+    <button data-cnstrc-ai-agent-query>What sizes are available?</button>
+    <button data-cnstrc-ai-agent-feedback="1">👍</button>
+    <button data-cnstrc-ai-agent-feedback="-1">👎</button>
+  </div>
+</div>
+```
+
+The product of the page is read from the nearest `[data-cnstrc-product-detail]`, so it is not repeated on the agent container. The widget is given the app's own client, which does not send tracking events, so the beacon reading these attributes is the only source of agent events.
+
+> The unified AI agent attributes are new. Until the beacon supports them they are rendered but not yet tracked. The feedback score values (`1` / `-1`) and the `instance-id` rule are still proposals.
+
+### AI agents: Shopping Assistant chat from the header
+
+The header has an "Ask our assistant" button that opens the [AI Shopping Agent](https://github.com/Constructor-io/constructorio-ui-asa) (`@constructor-io/constructorio-ui-asa`) in a side panel. The answers stream from the agent. The example renders its own markup from the library's `useAsaResults` hook, with the same unified attributes as the product Q&A widget. Each answer can carry several titled product groups, one per `item_results` event, and each gets its own item group.
+
+```jsx
+// src/components/ShoppingAssistant/index.jsx
+<button
+  data-cnstrc-ai-agent-button
+  data-cnstrc-ai-agent-mode="chat"
+  data-cnstrc-ai-agent-position="header"
+  data-cnstrc-ai-agent-page-type={pageType} // home, plp, pdp or cart, from the route
+  data-cnstrc-ai-agent-instance-id={1}
+>
+  Ask our assistant
+</button>
+
+<div data-cnstrc-ai-agent /* same values as the button */>
+  <div
+    data-cnstrc-ai-agent-answer
+    data-cnstrc-ai-agent-result-id={message.intentResultId}
+    data-cnstrc-ai-agent-answer-query={shopperQuery}
+  >
+    <div data-cnstrc-ai-agent-answer-text>…</div>
+    <div data-cnstrc-ai-agent-item-group data-cnstrc-ai-agent-item-group-title="Floral Elegance">
+      <div data-cnstrc-item-id={product.id} data-cnstrc-item-name={product.name}>…</div>
+    </div>
+    {/* Refinement options are the answer's follow-up queries */}
+    <button data-cnstrc-ai-agent-query>Patterned</button>
+  </div>
+</div>
+```
+
+The launcher and the panel are hidden on pages with no page type in the contract (wishlist, checkout, info pages). The library is given the app's own client, so, as with the product Q&A widget, it sends no tracking events of its own.
+
 ### Conversion actions
 
 Buttons declare the conversion they represent.
@@ -149,6 +227,8 @@ npm run deploy  # publish ./build to Github Pages
 
 - [React 18](https://react.dev/) with [React Router 6](https://reactrouter.com/)
 - [@constructor-io/constructorio-client-javascript](https://github.com/Constructor-io/constructorio-client-javascript) — search, browse, autocomplete, recommendations, and tracking
+- [@constructor-io/constructorio-ui-asa](https://github.com/Constructor-io/constructorio-ui-asa) — AI Shopping Agent (chat)
+- [@constructor-io/constructorio-ui-pia](https://github.com/Constructor-io/constructorio-ui-pia) — Product Insights Agent (product Q&A)
 - [@constructor-io/constructorio-ui-autocomplete](https://github.com/Constructor-io/constructorio-ui-autocomplete) — autocomplete UI
 - [Tailwind CSS](https://tailwindcss.com/) for styling
 - [Webpack](https://webpack.js.org/) build tooling (Create React App based)

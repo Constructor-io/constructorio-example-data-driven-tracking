@@ -16,6 +16,7 @@ import GroupFilters from './components/Filters/GroupFilters';
 import SortOptions from './components/Filters/SortOptions';
 import Footer from './components/Footer';
 import MainNavbar from './components/MainNavbar';
+import ShoppingAssistant from './components/ShoppingAssistant';
 import { useCart } from './context/CartContext';
 import { useWishlist } from './context/WishlistContext';
 
@@ -125,6 +126,7 @@ function Layout() {
         <ConstructorLogo />
         <div className="flex items-center gap-4">
           <AutocompleteSearch />
+          <ShoppingAssistant />
           <div className="flex items-center gap-2">
             <div className="relative group">
               <button
