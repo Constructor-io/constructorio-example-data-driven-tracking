@@ -50,18 +50,19 @@
     }
   }
 
-  // The page view that was current when the event was created.
+  // The page view that was current when the event was created. A click that navigates is
+  // stamped in the same millisecond as the page view it opens, so a tie goes to the page before.
   function pageViewAt(createdAt) {
     for (var i = pageViews.length - 1; i > 0; i -= 1) {
-      if (pageViews[i].at <= createdAt) return pageViews[i];
+      if (pageViews[i].at < createdAt) return pageViews[i];
     }
     return pageViews[0];
   }
 
-  // `_dt` is the SDK's creation timestamp (epoch ms). Fall back to now.
+  // `_dt` is the SDK's creation timestamp (epoch ms). Without it, the event belongs to the current page.
   function createdAt(u) {
     var dt = Number(u.searchParams.get('_dt'));
-    return dt > 1e12 && dt <= Date.now() ? dt : Date.now();
+    return dt > 1e12 && dt <= Date.now() ? dt : Infinity;
   }
 
   function toAbsoluteUrl(url) {

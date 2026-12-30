@@ -20,6 +20,10 @@ describe('cio-event-recorder', () => {
     window.history.replaceState({}, '', '/');
   });
 
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   it('records a behavioral request and resolves its status', async () => {
     const recorder = installRecorder(() => Promise.resolve({ status: 204 }));
 
@@ -69,15 +73,39 @@ describe('cio-event-recorder', () => {
 
   it('files a queued event under the page where it was created', async () => {
     const recorder = installRecorder(() => Promise.resolve({ status: 204 }));
-    const createdOnHome = Date.now() - 1;
+    const navigatedAt = 1.7e12;
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(navigatedAt);
 
     window.history.pushState({}, '', '/#/search?q=shirt');
-    await window.fetch(`${BEHAVIORAL}&_dt=${createdOnHome}`);
-    await window.fetch(`${BEHAVIORAL}&_dt=${Date.now()}`);
+    clock.mockReturnValue(navigatedAt + 1);
+    await window.fetch(`${BEHAVIORAL}&_dt=${navigatedAt - 1}`);
+    await window.fetch(`${BEHAVIORAL}&_dt=${navigatedAt + 1}`);
 
     const [queued, fresh] = recorder.getEvents();
     expect(queued).toMatchObject({ pageView: 1, pageUrl: 'http://localhost/' });
     expect(fresh).toMatchObject({ pageView: 2, pageUrl: 'http://localhost/#/search?q=shirt' });
+  });
+
+  it('files a click stamped in the same millisecond as its navigation under the page before', async () => {
+    const recorder = installRecorder(() => Promise.resolve({ status: 204 }));
+    const navigatedAt = 1.7e12;
+    jest.spyOn(Date, 'now').mockReturnValue(navigatedAt);
+
+    window.history.pushState({}, '', '/#/product/1');
+    await window.fetch(`${BEHAVIORAL}&_dt=${navigatedAt}`);
+
+    expect(recorder.getEvents()[0]).toMatchObject({ pageView: 1, pageUrl: 'http://localhost/' });
+  });
+
+  it('files an event without a usable timestamp under the current page', async () => {
+    const recorder = installRecorder(() => Promise.resolve({ status: 204 }));
+    jest.spyOn(Date, 'now').mockReturnValue(1.7e12);
+
+    window.history.pushState({}, '', '/#/search?q=shirt');
+    await window.fetch(BEHAVIORAL);
+    await window.fetch(`${BEHAVIORAL}&_dt=1`);
+
+    expect(recorder.getEvents().map((e) => e.pageView)).toEqual([2, 2]);
   });
 
   it('notifies subscribers and stops after unsubscribing', async () => {

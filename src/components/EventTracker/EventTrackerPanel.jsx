@@ -18,16 +18,13 @@ import useRecordedEvents, { clearRecordedEvents, isRecorderLoaded } from './useR
 const MAX_VALUE_LENGTH = 160;
 const LABEL_SHADOW = 'shadow-[0_2px_8px_rgba(0,0,0,0.12)]';
 const PARAM_DOCS_URL = 'https://docs.constructor.com/docs/integrating-with-constructor-direct-api-integration-required-parameters';
+const ID_ANCHOR = 'is---mandatory-see-below-for-a-shopper-who-has-not-consented';
 const PARAM_ANCHORS = {
-  i: 'is---mandatory',
-  client_id: 'is---mandatory',
-  s: 'is---mandatory',
-  session_id: 'is---mandatory',
-  ui: 'ui---mandatory-for-logged-in-users',
-  user_id: 'ui---mandatory-for-logged-in-users',
+  i: ID_ANCHOR,
+  s: ID_ANCHOR,
+  ui: 'ui---optional-expected-for-logged-in-users-who-have-consented',
   c: 'c',
   _dt: '_dt',
-  origin_referrer: 'origin_referrer',
 };
 
 function ParameterName({ name, children = name }) {

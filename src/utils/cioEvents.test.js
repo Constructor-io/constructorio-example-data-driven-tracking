@@ -21,13 +21,20 @@ describe('groupRepeatedLoads', () => {
     ...overrides,
   });
 
-  it('shows matching loads once without changing the captured events', () => {
-    const events = buildEvents([load(1), load(2)]);
+  it('counts matching loads on one flagged row without changing the captured events', () => {
+    const events = buildEvents([load(1), load(2), load(3)]);
     const grouped = groupRepeatedLoads(events);
     expect(grouped).toHaveLength(1);
-    expect(events).toHaveLength(2);
-    expect(isFlagged(grouped[0])).toBe(false);
-    expect(events[1].overfired).toBe(true);
+    expect(grouped[0]).toMatchObject({ id: 1, sends: 3, pageViewCount: 3, overfired: true });
+    expect(isFlagged(grouped[0])).toBe(true);
+    expect(events.map((event) => event.pageViewCount)).toEqual([1, 2, 3]);
+    expect(events.some((event) => 'sends' in event)).toBe(false);
+  });
+
+  it('does not flag a load that was sent once', () => {
+    const [row] = groupRepeatedLoads(buildEvents([load(1)]));
+    expect(row).toMatchObject({ sends: 1, pageViewCount: 1 });
+    expect(isFlagged(row)).toBe(false);
   });
 
   it.each([
@@ -42,7 +49,7 @@ describe('groupRepeatedLoads', () => {
     expect(groupRepeatedLoads(buildEvents([load(1), load(2, params, overrides)]))).toHaveLength(2);
   });
 
-  it('hides provisional zeros but preserves confirmed empty results and errors', () => {
+  it('flags zero-result loads without a result ID and keeps confirmed empty results and errors', () => {
     const events = buildEvents([
       load(1, { result_id: '', result_count: 0 }),
       load(2, { result_count: 0 }),
@@ -50,18 +57,19 @@ describe('groupRepeatedLoads', () => {
       load(4, { result_id: '', result_count: 0 }, { status: 'error', httpStatus: 500 }),
     ]);
     const visible = groupRepeatedLoads(events);
-    expect(visible.map((event) => event.id)).toEqual([2, 3, 4]);
-    expect(visible[0].params.result_count).toBe(0);
-    expect(visible.filter(isFlagged)).toHaveLength(2);
+    expect(visible.map((event) => event.id)).toEqual([1, 2, 3, 4]);
+    expect(visible.map((event) => event.missing)).toEqual([['result_id'], [], ['filter_value'], ['result_id']]);
+    expect(visible[1].params.result_count).toBe(0);
   });
 
-  it('shows only the confirmed result after a provisional zero', () => {
+  it('keeps a load without a result ID apart from the confirmed loads after it', () => {
     const visible = groupRepeatedLoads(buildEvents([
       load(1, { result_id: '', result_count: 0 }), load(2), load(3),
     ]));
-    expect(visible).toHaveLength(1);
-    expect(visible[0].params.result_count).toBe(358);
-    expect(isFlagged(visible[0])).toBe(false);
+    expect(visible.map((event) => [event.id, event.sends])).toEqual([[1, 1], [2, 2]]);
+    expect(visible[0].missing).toEqual(['result_id']);
+    expect(visible[1].params.result_count).toBe(358);
+    expect(visible[1].pageViewCount).toBe(3);
   });
 });
 
@@ -117,7 +125,7 @@ describe('toEvent', () => {
   it('flags a required field that was not sent', () => {
     const event = toEvent(raw({
       url: `${AC}/v2/behavioral_action/browse_result_load`,
-      body: JSON.stringify({ filter_name: 'group_id' }),
+      body: JSON.stringify({ filter_name: 'group_id', result_id: 'r1' }),
     }));
 
     expect(event.missing).toEqual(['filter_value']);
@@ -127,20 +135,46 @@ describe('toEvent', () => {
   it('accepts a field under one of its aliases', () => {
     const event = toEvent(raw({
       url: `${AC}/v2/behavioral_action/search_result_load`,
-      body: JSON.stringify({ search_term: 'shirt', result_count: 12 }),
+      body: JSON.stringify({ search_term: 'shirt', result_count: 12, result_id: 'r1' }),
     }));
 
     expect(event.missing).toEqual([]);
-    expect(event.advisory).toEqual(['result_id']);
+    expect(event.advisory).toEqual([]);
   });
 
   it('treats zero results as a value, not a missing field', () => {
     const event = toEvent(raw({
       url: `${AC}/v2/behavioral_action/search_result_load`,
-      body: JSON.stringify({ search_term: 'zzz', num_results: 0 }),
+      body: JSON.stringify({ search_term: 'zzz', num_results: 0, result_id: 'r1' }),
     }));
 
     expect(event.missing).toEqual([]);
+  });
+
+  it.each([
+    ['search_result_load', { search_term: 'shirt', num_results: 0 }],
+    ['browse_result_load', { filter_name: 'group_id', filter_value: '63', num_results: 0 }],
+  ])('flags a %s without a result ID', (action, body) => {
+    const event = toEvent(raw({
+      url: `${AC}/v2/behavioral_action/${action}`,
+      body: JSON.stringify(body),
+    }));
+
+    expect(event.missing).toEqual(['result_id']);
+    expect(isFlagged(event)).toBe(true);
+  });
+
+  it('requires items but not an order ID on a purchase', () => {
+    const purchase = (body) => toEvent(raw({
+      url: `${AC}/v2/behavioral_action/purchase`,
+      body: JSON.stringify(body),
+    }));
+    const withoutOrderId = purchase({ items: [{ item_id: 'P1' }], revenue: 20 });
+    const withoutItems = purchase({ order_id: 'O1', revenue: 20 });
+
+    expect(withoutOrderId.missing).toEqual([]);
+    expect(withoutOrderId.advisory).toEqual(['order_id']);
+    expect(withoutItems.missing).toEqual(['items']);
   });
 
   it('flags a failed request', () => {

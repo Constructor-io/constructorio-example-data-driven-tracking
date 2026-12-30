@@ -132,13 +132,13 @@ export const FIELD_SPEC = {
   select: { required: ['term'], recommended: ['item_id', 'section'] },
   autocomplete_select: { required: ['term'], recommended: ['section'] },
   click_through: { required: ['term'], recommended: ['item_id'] },
-  search_result_load: { required: ['num_results'], recommended: ['term', 'result_id'] },
+  search_result_load: { required: ['num_results', 'result_id'], recommended: ['term'] },
   search_result_click: { required: ['item_id'], recommended: ['variation_id', 'item_name', 'result_id'] },
-  browse_result_load: { required: ['filter_name', 'filter_value'], recommended: ['num_results', 'result_id'] },
+  browse_result_load: { required: ['filter_name', 'filter_value', 'result_id'], recommended: ['num_results'] },
   browse_result_click: { required: ['item_id'], recommended: ['variation_id', 'filter_name', 'filter_value'] },
   item_detail_load: { required: ['item_id'], recommended: ['variation_id', 'item_name'] },
   conversion: { required: ['item_id'], recommended: ['type', 'revenue', 'variation_id'] },
-  purchase: { required: ['order_id', 'revenue'], recommended: ['items'] },
+  purchase: { required: ['items', 'revenue'], recommended: ['order_id'] },
   recommendation_result_view: { required: ['pod_id'], recommended: ['num_results_viewed', 'result_id'] },
   recommendation_result_click: { required: ['pod_id', 'item_id'], recommended: ['variation_id', 'strategy_id'] },
 };
@@ -283,7 +283,7 @@ export function annotateEvents(events) {
   const counts = {};
   return events.map((event) => {
     const key = `${event.pageView}|${event.action}`;
-    counts[key] = (counts[key] || 0) + 1;
+    counts[key] = (counts[key] || 0) + (event.sends || 1);
     return {
       ...event,
       pageViewCount: counts[key],
@@ -297,26 +297,25 @@ export function buildEvents(rawEvents) {
 }
 
 export function groupRepeatedLoads(events) {
-  const seen = new Set();
-  const rows = events.filter((event) => {
-    const isResultLoad = ['search_result_load', 'browse_result_load'].includes(event.action);
-    const hasResultId = fieldValue(event.params, 'result_id') !== undefined;
-    // Known beacon issue: stale SPA waiters send provisional zeros or repeat settled results.
-    // This demo gives confirmed results an ID, including real zero-result responses.
-    if (isResultLoad && event.status !== 'error' && !event.missing.length && !hasResultId
-      && Number(fieldValue(event.params, 'num_results')) === 0) return false;
-
-    const canGroup = isResultLoad
-      && event.status === 'ok' && !event.missing.length
-      && event.pageView != null && hasResultId;
+  const groups = new Map();
+  const rows = [];
+  events.forEach((event) => {
+    // Known beacon issue: stale SPA waiters repeat settled results. They share one row,
+    // which keeps the count of the requests it stands for.
+    const canGroup = ['search_result_load', 'browse_result_load'].includes(event.action)
+      && event.status === 'ok' && !event.missing.length && event.pageView != null;
     const key = canGroup && JSON.stringify([
       event.pageView, event.pageUrl, event.action, event.endpoint,
       event.params.key, event.params.i, event.params.s, event.params.ui,
       eventParams(event).sort(([a], [b]) => a.localeCompare(b)),
     ]);
-    if (key && seen.has(key)) return false;
-    if (key) seen.add(key);
-    return true;
+    if (key && groups.has(key)) {
+      groups.get(key).sends += 1;
+      return;
+    }
+    const row = { ...event, sends: 1 };
+    rows.push(row);
+    if (key) groups.set(key, row);
   });
   // Captured requests remain untouched for the JSON export.
   return annotateEvents(rows);

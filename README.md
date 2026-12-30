@@ -126,7 +126,7 @@ The overlay shows where the attributes are; the **Tracking Events** panel shows 
 
 Browse and Search expose tracking attributes only after the current request succeeds, including genuine zero-result responses. Loading and API errors do not announce zero results.
 
-The panel automatically hides provisional zero-result loads without a result ID and shows identical successful Search/Browse loads once per page view. This handles a known beacon issue with stale SPA waiters. Confirmed empty results and request failures stay visible; **Copy** exports every captured request for debugging.
+The panel shows identical successful Search/Browse loads on the same page view as one row. The row is tagged with the number of requests it stands for (for example `5× / page`) and counts as an issue, because a load event should fire once per page view. This is how a known beacon issue with stale SPA waiters shows up. A load without a result ID is flagged as missing a field; **Copy** exports every captured request for debugging.
 
 It has two parts:
 
